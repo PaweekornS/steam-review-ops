@@ -1,0 +1,84 @@
+# Runbook
+
+Commands assume the repo root. On Windows use Git Bash; prefix `docker run` volume
+commands with `MSYS_NO_PATHCONV=1`.
+
+## Local stack
+
+```bash
+cp .env.example .env        # optional; defaults work
+docker compose up -d --build
+```
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Web demo |
+| http://localhost:8000/docs | API (Swagger) |
+| http://localhost:5000 | MLflow |
+| http://localhost:8080 | Airflow (no login locally) |
+| http://localhost:3001 | Grafana (anonymous viewer; admin/admin) |
+| http://localhost:9090 | Prometheus |
+
+The `bootstrap` service fetches 4 recent days and trains a first champion (~3 minutes) so the
+demo works immediately; it skips itself once a champion exists. Follow it with
+`docker compose logs -f bootstrap`.
+
+The API loads the champion at startup. After Airflow promotes a new one, pick it up with
+`docker compose restart api`.
+
+## Fill history and replay it (continuous training demo)
+
+1. **Fetch history once.** In Airflow, unpause and trigger `steam_backfill` with params
+   `first`, `last` (e.g. 90 days ending yesterday). One mapped task per game; each writes
+   days as it goes, so a failed or retried task resumes. Rate: ~1 request/s, ~1 h for 90 days.
+   ```bash
+   docker compose exec airflow-scheduler airflow dags trigger steam_backfill \
+     --conf '{"first":"2026-09-14","last":"2026-12-12","overwrite":false}'
+   ```
+2. **Replay day by day.** Unpause `steam_daily` and backfill it over the range, leaving the
+   first `TRAIN_WINDOW_DAYS` days as the first training window:
+   ```bash
+   docker compose exec airflow-scheduler airflow dags unpause steam_daily
+   docker compose exec airflow-scheduler airflow backfill create --dag-id steam_daily \
+     --from-date 2026-09-22 --to-date 2026-12-13 --max-active-runs 1
+   ```
+   Runs execute in order (`max_active_runs=1`). Each run: ingest (reuses stored days) →
+   prepare → monitor → retrain if drift share > `DRIFT_THRESHOLD` or F1 < `F1_THRESHOLD`.
+3. **Inspect.** Drift reports: `data/reports/date=D/drift.html` inside the `data` volume.
+   Models and promotions: MLflow → Models → `sentiment`. Decisions per day: the `decide` task.
+
+## Tests and lint
+
+```bash
+uv sync && uv run ruff check . && MLFLOW_DISABLE_AGENT_HINT=1 uv run pytest -q
+(cd web && npm ci && npm run lint && npm run build)
+```
+
+## GCP demo (2–3 days, then tear down)
+
+Prerequisites: `gcloud` logged in, billing enabled, Docker running.
+
+```bash
+cp infra/gcp/config.env.example infra/gcp/config.env   # set PROJECT, GIT_URL, ...
+infra/gcp/up.sh       # bucket, registry, VM (Airflow/MLflow/Prometheus/Grafana), Cloud Run
+infra/gcp/tunnel.sh   # VM UIs on localhost; nothing on the VM is public
+```
+
+Seed data: trigger `steam_backfill` through the tunnel (step 1 above), then the replay.
+To reuse local data instead, copy the `data` volume to `gs://$BUCKET/data`.
+
+The manual GitHub workflow `Deploy` redeploys Cloud Run after code changes. One-time setup:
+Workload Identity Federation for the repo, and repository variables `GCP_PROJECT`,
+`GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `MLFLOW_URL` (`http://<vm-internal-ip>:5000`).
+
+**Tear down** when finished: `infra/gcp/down.sh` (asks for the project id;
+`--keep-bucket` keeps data). Check billing the next day.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Docker API returns 500, Airflow tasks lose the API server | Docker VM out of memory. Keep `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`; give Docker Desktop ≥ 6 GB. |
+| `PermissionError` under `/data` | Volume files owned by another uid. App and Airflow images both use uid 50000; fix once with `docker run --rm --user root -v sentiment-ops_data:/data alpine chown -R 50000:0 /data`. |
+| A game logs "no reviews" | The API serves stale "newest" reviews for some games; pick another app id (ADR 0001). |
+| Web says "model is loading" | No champion yet; wait for `bootstrap` or the first `train` task, then restart `api`. |
