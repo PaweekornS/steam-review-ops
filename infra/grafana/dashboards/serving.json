@@ -1,0 +1,68 @@
+{
+  "uid": "sentiment-serving",
+  "title": "Sentiment API — serving",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "type": "stat", "title": "Model loaded", "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "max(model_ready)" }],
+      "fieldConfig": { "defaults": { "mappings": [
+        { "type": "value", "options": { "0": { "text": "loading", "color": "orange" }, "1": { "text": "ready", "color": "green" } } }
+      ] } }
+    },
+    {
+      "type": "stat", "title": "Requests / s", "gridPos": { "x": 4, "y": 0, "w": 5, "h": 4 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(http_requests_total[5m]))" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 } }
+    },
+    {
+      "type": "stat", "title": "Error rate (5xx)", "gridPos": { "x": 9, "y": 0, "w": 5, "h": 4 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1 } }
+    },
+    {
+      "type": "stat", "title": "p95 latency /predict", "gridPos": { "x": 14, "y": 0, "w": 5, "h": 4 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{path=\"/predict\"}[5m])))" }],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 3 } }
+    },
+    {
+      "type": "stat", "title": "Champion version", "gridPos": { "x": 19, "y": 0, "w": 5, "h": 4 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "max by (model_version) (predictions_total)", "legendFormat": "v{{model_version}}" }],
+      "options": { "textMode": "name" }
+    },
+    {
+      "type": "timeseries", "title": "Requests by path and status", "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (path, status) (rate(http_requests_total[1m]))", "legendFormat": "{{path}} {{status}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "type": "timeseries", "title": "Latency percentiles /predict", "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{path=\"/predict\"}[1m])))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{path=\"/predict\"}[1m])))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{path=\"/predict\"}[1m])))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "type": "timeseries", "title": "Predicted label mix", "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (label) (rate(predictions_total[5m]))", "legendFormat": "{{label}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "stacking": { "mode": "percent" }, "fillOpacity": 60 } } }
+    },
+    {
+      "type": "heatmap", "title": "Prediction confidence", "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (le) (increase(prediction_confidence_bucket[5m]))", "format": "heatmap", "legendFormat": "{{le}}" }]
+    }
+  ]
+}
