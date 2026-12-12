@@ -1,9 +1,56 @@
-lib/mlruns
-*/.env
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Secrets
 .env
-config
-plugins
-logs
-downloads
-report
-*/__pycache__
+*.env
+.env.*
+!.env.example
+*-key.json
+*.pem
+
+# Data, models and local runs
+data/
+mlruns/
+mlartifacts/
+*.db
+logs/
+reports/
+
+# Airflow local state
+airflow/logs/
+airflow.db
+airflow-webserver.pid
+standalone_admin_password.txt
+
+# Node / Next.js (also see web/.gitignore)
+node_modules/
+.next/
+
+# Claude Code and agent plugin state
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+graphify-out/
+.understand-anything/
+.gstack/
+.context/
+.superpowers/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
