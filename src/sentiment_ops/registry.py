@@ -25,6 +25,48 @@ def load_champion(name: str = MODEL_NAME):
         return None
 
 
+def champion_version(name: str = MODEL_NAME) -> str | None:
+    try:
+        return str(MlflowClient().get_model_version_by_alias(name, CHAMPION).version)
+    except MlflowException:
+        return None
+
+
+def list_versions(name: str = MODEL_NAME) -> list[dict]:
+    """Every registered version, newest first, with its training data and holdout metrics."""
+    client = MlflowClient()
+    try:
+        champ = str(client.get_registered_model(name).aliases.get(CHAMPION, ""))
+    except MlflowException:
+        return []
+    out = []
+    for mv in client.search_model_versions(f"name='{name}'"):
+        run = client.get_run(mv.run_id).data
+        params = run.params
+        out.append({
+            "version": str(mv.version),
+            "champion": str(mv.version) == champ,
+            "created_at": mv.creation_timestamp,
+            "model_type": mv.tags.get("model_type", params.get("model")),
+            "train_start": mv.tags.get("train_start"),
+            "train_end": mv.tags.get("train_end"),
+            "holdout_day": mv.tags.get("holdout_day"),
+            "n_train": _int(params.get("n_train")),
+            "n_holdout": _int(params.get("n_holdout")),
+            "positive_rate_train": _float(params.get("positive_rate_train")),
+            "metrics": {k: round(v, 4) for k, v in run.metrics.items()},
+        })
+    return sorted(out, key=lambda v: int(v["version"]), reverse=True)
+
+
+def _int(v: str | None) -> int | None:
+    return int(v) if v is not None else None
+
+
+def _float(v: str | None) -> float | None:
+    return float(v) if v is not None else None
+
+
 @dataclass
 class PromotionDecision:
     promoted: bool

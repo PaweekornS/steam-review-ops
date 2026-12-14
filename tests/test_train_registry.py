@@ -3,7 +3,13 @@ import pandas as pd
 import pytest
 
 from sentiment_ops.features import clean_text, prepare
-from sentiment_ops.registry import CHAMPION, MODEL_NAME, load_champion, register_and_maybe_promote
+from sentiment_ops.registry import (
+    CHAMPION,
+    MODEL_NAME,
+    list_versions,
+    load_champion,
+    register_and_maybe_promote,
+)
 from sentiment_ops.train import train_and_log
 
 POS = ["great game love it", "amazing fun worth it", "best game ever", "เกมสนุกมาก คุ้มค่า"]
@@ -49,3 +55,18 @@ def test_first_model_becomes_champion_and_worse_one_does_not(tracking):
     assert not again.promoted
     alias = mlflow.MlflowClient().get_model_version_by_alias(MODEL_NAME, CHAMPION)
     assert str(alias.version) == first.version
+
+
+def test_list_versions_reports_data_and_metrics(tracking):
+    train, holdout = _frame(20), _frame(3)
+    best = train_and_log(train, holdout, tags={})
+    register_and_maybe_promote(best, holdout, tags={"train_start": "2026-12-01"})
+    register_and_maybe_promote(best, holdout, tags={})
+
+    versions = list_versions()
+    assert [v["version"] for v in versions] == ["2", "1"]
+    assert [v["champion"] for v in versions] == [False, True]
+    v1 = versions[1]
+    assert v1["n_train"] == len(train) and v1["n_holdout"] == len(holdout)
+    assert v1["train_start"] == "2026-12-01"
+    assert 0 <= v1["metrics"]["macro_f1"] <= 1

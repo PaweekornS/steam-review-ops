@@ -12,8 +12,13 @@ def _model():
     return make_pipeline(TfidfVectorizer(), LogisticRegression()).fit(texts, [1, 1, 0, 0] * 5)
 
 
-def _client(loader):
-    return TestClient(create_app(ModelHolder(loader)))
+def _missing(*_):
+    raise MlflowException("not found")
+
+
+def _client(loader, version_loader=_missing, **kw):
+    holder = ModelHolder(loader, version_loader=version_loader, probe=lambda: None)
+    return TestClient(create_app(holder, **kw))
 
 
 def test_predict_and_model_info():
@@ -24,6 +29,7 @@ def test_predict_and_model_info():
         assert r.status_code == 200
         body = r.json()
         assert body["label"] == "positive" and body["model_version"] == "3"
+        assert body["champion"] is True
         assert 0.5 <= body["confidence"] <= 1
 
         assert c.get("/model-info").json()["tags"]["holdout_day"] == "2026-12-12"
@@ -32,11 +38,51 @@ def test_predict_and_model_info():
         assert 'http_requests_total{method="POST",path="/predict",status="200"}' in metrics
 
 
-def test_without_champion_returns_503():
-    def missing():
-        raise MlflowException("no alias")
+def test_predict_with_a_chosen_version():
+    loaded = []
 
-    with _client(missing) as c:
+    def by_version(v):
+        loaded.append(v)
+        return LoadedModel(_model(), v)
+
+    with _client(lambda: LoadedModel(_model(), "3"), by_version) as c:
+        for _ in range(2):
+            body = c.post("/predict", json={"text": "awful", "model_version": "1"}).json()
+            assert body["model_version"] == "1" and body["champion"] is False
+        assert loaded == ["1"]  # cached after the first load
+
+        assert c.post("/predict", json={"text": "x", "model_version": "3"}).json()["champion"]
+
+
+def test_unknown_version_is_404():
+    with _client(lambda: LoadedModel(_model(), "3")) as c:
+        r = c.post("/predict", json={"text": "fun", "model_version": "99"})
+        assert r.status_code == 404
+        assert c.post("/predict", json={"text": "fun", "model_version": "v1"}).status_code == 422
+
+
+def test_refresh_follows_the_champion_alias():
+    versions = iter(["1", "2"])
+    alias = {"v": "1"}
+    holder = ModelHolder(lambda: LoadedModel(_model(), next(versions)), probe=lambda: alias["v"])
+    assert holder.try_load() and holder.current.version == "1"
+    holder.refresh()
+    assert holder.current.version == "1"
+    alias["v"] = "2"
+    holder.refresh()
+    assert holder.current.version == "2"
+
+
+def test_models_and_overview_pass_through():
+    with _client(lambda: LoadedModel(_model(), "1"),
+                 versions=lambda: [{"version": "1", "champion": True}],
+                 overview=lambda: {"days": []}) as c:
+        assert c.get("/models").json()["versions"][0]["champion"] is True
+        assert c.get("/overview").json() == {"days": []}
+
+
+def test_without_champion_returns_503():
+    with _client(_missing) as c:
         assert c.get("/health").status_code == 503
         assert c.post("/predict", json={"text": "hello"}).status_code == 503
 
