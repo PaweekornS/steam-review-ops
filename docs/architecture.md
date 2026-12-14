@@ -46,6 +46,7 @@ src/sentiment_ops/     shared library, importable by DAGs, API and tests
   registry.py          champion/challenger compare + promote
   pipeline.py          steps shared by the DAG and bootstrap (ingest, prepare, train)
   bootstrap.py         one-shot: fetch recent days, train first champion
+  overview.py          read-only lake + monitoring summary for the dashboard
   api.py               FastAPI service
 dags/                  thin Airflow DAG files calling src/
 web/                   Next.js app + Dockerfile
@@ -78,6 +79,11 @@ days written as the walk passes them) → `prepare_range`. See ADR 0002 and the 
 
 ## Data flow of a prediction
 
-Next.js → `POST /predict` → model (loaded once from `models:/sentiment@champion`)
-→ JSON response + structured log line + Prometheus counters/histograms.
-The API reloads the champion on restart (deploy), not live.
+Next.js → `/api/predict` route → FastAPI `POST /predict {text, model_version?}` → the
+champion (from `models:/sentiment@champion`) or the requested version (loaded on first use,
+LRU cache of 3) → JSON response + structured log line + Prometheus counters/histograms.
+A background thread checks the `champion` alias every 15 s and reloads when it moves, so a
+retrain is served without a restart.
+
+The dashboard reads `GET /overview` (per-day review counts and `monitoring.json`, cached
+60 s) and `GET /models` (registry versions with their run params and metrics, cached 15 s).

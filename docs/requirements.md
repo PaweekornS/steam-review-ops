@@ -43,7 +43,7 @@ Label: `voted_up` (true = recommended = positive). Multilingual input.
 - FR-13 FastAPI service: `POST /predict`, `GET /health`, `GET /model-info`, `GET /metrics` (Prometheus).
 - FR-14 Service loads the model registered under alias `champion` at startup.
 - FR-15 Each prediction is logged as structured JSON (input length, language if known, label, score, model version, latency).
-- FR-16 Next.js demo (ADR 0008): text box → prediction with confidence; shows champion version and training date from `/model-info`.
+- FR-16 Next.js web app (ADR 0008, 0009), light and dark: an overview dashboard (`/overview`: reviews per day and game, champion F1 and drift per monitored day, retrain decisions); a model versions page (`/models`: training data size, holdout metrics, which is champion); and a predict page where the user can pick any registered version, defaulting to the champion.
 
 ### Telemetry
 - FR-17 Prometheus scrapes `/metrics`; Grafana dashboard shows request rate, latency percentiles, error rate, prediction label mix.

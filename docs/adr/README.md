@@ -10,5 +10,6 @@
 | [0006](0006-prometheus-scraping-single-cloud-run-instance.md) | Prometheus scrapes a single fixed Cloud Run instance | Accepted |
 | [0007](0007-manual-deploy-ci.md) | CI on every push, manual deploy | Accepted |
 | [0008](0008-nextjs-frontend.md) | Next.js frontend instead of Streamlit | Accepted |
+| [0009](0009-sentiment-palette-and-themes.md) | Blue/orange sentiment colours, light and dark themes | Accepted |
 
 New ADR: copy the format of an existing one, next number, add a row here.

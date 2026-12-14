@@ -23,8 +23,8 @@ The `bootstrap` service fetches 4 recent days and trains a first champion (~3 mi
 demo works immediately; it skips itself once a champion exists. Follow it with
 `docker compose logs -f bootstrap`.
 
-The API loads the champion at startup. After Airflow promotes a new one, pick it up with
-`docker compose restart api`.
+The API loads the champion at startup and checks the `champion` alias every 15 seconds,
+so a model Airflow promotes is served without a restart.
 
 ## Fill history and replay it (continuous training demo)
 
@@ -79,6 +79,6 @@ Workload Identity Federation for the repo, and repository variables `GCP_PROJECT
 | Symptom | Cause / fix |
 |---|---|
 | Docker API returns 500, Airflow tasks lose the API server | Docker VM out of memory. Keep `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`; give Docker Desktop ≥ 6 GB. |
-| `PermissionError` under `/data` | Volume files owned by another uid. App and Airflow images both use uid 50000; fix once with `docker run --rm --user root -v sentiment-ops_data:/data alpine chown -R 50000:0 /data`. |
+| `PermissionError` under `/data` | App and Airflow images run as uid 50000. On Docker Desktop (Windows/macOS) bind mounts are writable by any uid; on a Linux host run `sudo chown -R 50000:0 data/lake` once. |
 | A game logs "no reviews" | The API serves stale "newest" reviews for some games; pick another app id (ADR 0001). |
-| Web says "model is loading" | No champion yet; wait for `bootstrap` or the first `train` task, then restart `api`. |
+| Web says "model is loading" | No champion yet; wait for `bootstrap` or the first `train` task. The API loads it within 15 s. |
