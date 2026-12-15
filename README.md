@@ -45,7 +45,7 @@ Details are in [architecture](docs/architecture.md) and the [decision records](d
 
 | Path | Contents |
 | --- | --- |
-| `src/sentiment_ops/` | Python library: Steam client, storage, features, training, registry, monitoring, API |
+| `src/sentiment_ops/` | Python library: Steam client, storage, features, training, registry, monitoring, publishing, API |
 | `dags/` | Airflow DAGs (orchestration only) |
 | `web/` | Next.js frontend |
 | `docker/`, `docker-compose*.yml` | Images and local / GCP stacks |

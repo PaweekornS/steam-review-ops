@@ -23,8 +23,10 @@ The `bootstrap` service fetches 4 recent days and trains a first champion (~5 mi
 demo works immediately; it skips itself once a champion exists. Follow it with
 `docker compose logs -f bootstrap`.
 
-The API loads the champion at startup and checks the `champion` alias every 15 seconds,
-so a model Airflow promotes is served without a restart.
+The API serves the release in `data/lake/serving/`, written by the last task of `steam_daily`
+and by `bootstrap`. It checks for a new one every 15 seconds, so a model Airflow promotes is
+served without a restart. After moving the `champion` alias by hand in MLflow, publish it:
+`docker compose run --rm bootstrap python -m sentiment_ops.publish`.
 
 ## Fill history and replay it (continuous training demo)
 
@@ -46,7 +48,8 @@ so a model Airflow promotes is served without a restart.
      --from-date 2026-09-23 --to-date 2026-12-14 --max-active-runs 1
    ```
    Runs execute in order (`max_active_runs=1`). Each run: ingest (reuses stored days) →
-   verify → prepare → monitor → retrain if drift share > `DRIFT_THRESHOLD` or F1 < `F1_THRESHOLD`.
+   verify → prepare → monitor → retrain if drift share > `DRIFT_THRESHOLD` or F1 < `F1_THRESHOLD`
+   → publish.
 3. **Inspect.** Drift reports: `data/lake/reports/date=D/drift.html`.
    Models and promotions: MLflow → Models → `sentiment`. Decisions per day: the `decide` task.
 
@@ -57,7 +60,7 @@ uv sync && uv run ruff check . && MLFLOW_DISABLE_AGENT_HINT=1 uv run pytest -q
 (cd web && npm ci && npm run lint && npm run build)
 ```
 
-## GCP demo (2–3 days, then tear down)
+## GCP demo
 
 Prerequisites: `gcloud` logged in, billing enabled, Docker running.
 
@@ -65,15 +68,21 @@ Prerequisites: `gcloud` logged in, billing enabled, Docker running.
 cp infra/gcp/config.env.example infra/gcp/config.env   # set PROJECT
 infra/gcp/up.sh       # bucket, registry, VM (Airflow/MLflow/Prometheus/Grafana), Cloud Run
 infra/gcp/tunnel.sh   # VM UIs on localhost; nothing on the VM is public
+infra/gcp/vm.sh stop  # switch the VM off; the website and API stay up (ADR 0012)
+infra/gcp/vm.sh start
 ```
 
 Seed data: trigger `steam_backfill` through the tunnel (step 1 above), then the replay.
 To reuse local data instead, copy `data/lake/raw` and `data/lake/prepared` to the same names under
-`gs://$BUCKET/data`. Leave `reports` behind: they name model versions the new registry does not have.
+`gs://$BUCKET/data`. Leave `reports` and `serving` behind: they describe the local registry.
+
+**Switching the VM off and on.** Pause `steam_daily` before `vm.sh stop`, when no run is active.
+After `vm.sh start`, create a backfill from the first missed day to yesterday (the command in
+step 2 above), then unpause, so the missed days run in order before the schedule resumes.
 
 The manual GitHub workflow `Deploy` redeploys Cloud Run after code changes. One-time setup:
 Workload Identity Federation for the repo, and repository variables `GCP_PROJECT`,
-`GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `MLFLOW_URL` (`http://<vm-internal-ip>:5000`).
+`GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`.
 
 **Tear down** when finished: `infra/gcp/down.sh` (asks for the project id;
 `--keep-bucket` keeps data). Check billing the next day.
@@ -86,4 +95,4 @@ Workload Identity Federation for the repo, and repository variables `GCP_PROJECT
 | `PermissionError` under `/data` | App and Airflow images run as uid 50000. On Docker Desktop (Windows/macOS) bind mounts are writable by any uid; on a Linux host run `sudo chown -R 50000:0 data/lake` once. |
 | `verify` fails with `IncompleteDataError` | The message and `reports/date=D/completeness.json` name the game and day. Rerun `steam_backfill` over those days with `"overwrite":true`; without it, existing files are kept. If every game fails at once, check that the histogram endpoint still answers (ADR 0010). |
 | A game logs "no reviews" | The API serves stale "newest" reviews for some games; pick another app id (ADR 0001). |
-| Web says "model is loading" | No champion yet; wait for `bootstrap` or the first `train` task. The API loads it within 15 s. |
+| Web says "model is loading" | No release yet; wait for `bootstrap` or the first `publish` task. The API loads it within 15 s. |

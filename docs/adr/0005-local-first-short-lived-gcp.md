@@ -1,6 +1,7 @@
 # 0005 — Local-first, short-lived GCP deployment
 
-**Status:** Accepted (2026-12-13)
+**Status:** Accepted (2026-12-13). [0012](0012-serve-from-a-published-release.md) lets the
+website stay online after the VM is switched off.
 
 ## Context
 

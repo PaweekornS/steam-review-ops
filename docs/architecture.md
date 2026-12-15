@@ -13,7 +13,8 @@ See [requirements.md](requirements.md) for what the system must do and
 Airflow, MLflow, Prometheus and Grafana run on one machine: your laptop in dev, a VM in the
 cloud. The API and the web app are compose services in dev and Cloud Run services in the cloud.
 Data sits under one root (`data/lake` or `gs://<bucket>/data`) as `raw/`, `prepared/` and
-`reports/`, partitioned by date.
+`reports/`, partitioned by date, plus `serving/`, the release the API reads. The API never calls
+MLflow, so the site stays up when the VM is off (ADR 0012).
 
 ## Components
 
@@ -22,7 +23,7 @@ Data sits under one root (`data/lake` or `gs://<bucket>/data`) as `raw/`, `prepa
 | Orchestrator | Airflow 3.4 (LocalExecutor) | docker compose | docker compose on GCE VM |
 | Tracking/registry | MLflow, Postgres backend | docker compose | same VM |
 | Storage | fsspec paths (`file://` / `gs://`) | `data/lake` (bind mount) | GCS bucket |
-| Serving | FastAPI + prometheus-client | docker compose | Cloud Run, 1 instance |
+| Serving | FastAPI + prometheus-client | docker compose | Cloud Run, 0 or 1 instance |
 | Demo UI | Next.js | docker compose | Cloud Run |
 | Metrics | Prometheus + Grafana | docker compose | same VM |
 | CI/CD | GitHub Actions | — | builds to Artifact Registry, manual deploy |
@@ -42,7 +43,9 @@ src/sentiment_ops/     shared library, importable by DAGs, API and tests
   monitor.py           champion F1 + Evidently drift, retrain decision
   pipeline.py          steps shared by the DAG and bootstrap (ingest, prepare, train)
   bootstrap.py         one-shot: fetch recent days, train first champion
-  overview.py          read-only lake + monitoring summary for the dashboard
+  overview.py          lake + monitoring summary for the dashboard
+  publish.py           write the serving release: models, versions, overview
+  serving.py           read the serving release
   api.py               FastAPI service
 dags/                  thin Airflow DAG files calling src/
 web/                   Next.js app + Dockerfile
@@ -71,6 +74,8 @@ DAG files hold orchestration only; all logic lives in `src/sentiment_ops` so it 
    (or no champion), else `keep_champion`.
 6. `train` — fit the five candidates (ADR 0011) on the `TRAIN_WINDOW_DAYS` before D, hold out D, register the
    best and move alias `champion` only if it beats the current champion on that holdout.
+7. `publish` — runs after either branch: copy new models and write `serving/release.json`
+   (ADR 0012).
 
 `steam_backfill` (manual): `list_games` → `ingest_game` mapped per game (one at a time,
 days written as the walk passes them) → `verify` → `prepare_range`. See ADR 0002 and the runbook.
@@ -78,10 +83,10 @@ days written as the walk passes them) → `verify` → `prepare_range`. See ADR 
 ## Data flow of a prediction
 
 Next.js → `/api/predict` route → FastAPI `POST /predict {text, model_version?}` → the
-champion (from `models:/sentiment@champion`) or the requested version (loaded on first use,
-LRU cache of 3) → JSON response + structured log line + Prometheus counters/histograms.
-A background thread checks the `champion` alias every 15 s and reloads when it moves, so a
-retrain is served without a restart.
+champion of the published release or the requested version (loaded on first use, LRU cache
+of 3) → JSON response + structured log line + Prometheus counters/histograms.
+Requests re-read `serving/release.json` at most every 15 s and load a new champion when it
+names one, so a retrain is served without a restart.
 
-The dashboard reads `GET /overview` (per-day review counts and `monitoring.json`, cached
-60 s) and `GET /models` (registry versions with their run params and metrics, cached 15 s).
+The dashboard reads `GET /overview` (per-day review counts and monitoring results) and
+`GET /models` (registry versions with their run params and metrics), both from the release.
