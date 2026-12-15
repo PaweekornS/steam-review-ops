@@ -25,13 +25,6 @@ def load_champion(name: str = MODEL_NAME):
         return None
 
 
-def champion_version(name: str = MODEL_NAME) -> str | None:
-    try:
-        return str(MlflowClient().get_model_version_by_alias(name, CHAMPION).version)
-    except MlflowException:
-        return None
-
-
 def list_versions(name: str = MODEL_NAME) -> list[dict]:
     """Every registered version, newest first, with its training data and holdout metrics."""
     client = MlflowClient()
@@ -45,6 +38,7 @@ def list_versions(name: str = MODEL_NAME) -> list[dict]:
         params = run.params
         out.append({
             "version": str(mv.version),
+            "run_id": mv.run_id,
             "champion": str(mv.version) == champ,
             "created_at": mv.creation_timestamp,
             "model_type": mv.tags.get("model_type", params.get("model")),

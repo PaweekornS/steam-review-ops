@@ -43,6 +43,8 @@ def _monitoring(s: Settings, day: date) -> dict | None:
 
 def build_overview(s: Settings) -> dict:
     """Per-day review counts and monitoring decisions, plus totals per game."""
+    # gcsfs caches directory listings per process; a rerun may have added files since.
+    fsspec.core.url_to_fs(s.data_root)[0].invalidate_cache()
     days, frames = [], []
     for d in partition_days(s, PREPARED):
         df = read_partition(s.data_root, PREPARED, d)[["app_id", "label"]]

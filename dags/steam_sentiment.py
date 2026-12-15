@@ -1,7 +1,8 @@
 """Steam sentiment pipeline DAGs. Orchestration only; logic lives in sentiment_ops.
 
 steam_daily     one run per day (logical date = the day processed). Ingest → verify →
-                prepare → monitor (champion F1 + Evidently drift) → branch → train/promote.
+                prepare → monitor (champion F1 + Evidently drift) → branch → train/promote
+                → publish what the API serves.
                 max_active_runs=1 because each day depends on the champion left by the
                 previous one. Replay history with an Airflow backfill (see docs/runbook.md).
 steam_backfill  manual: fetch a date range with one API walk per game (mapped task), verify
@@ -95,6 +96,19 @@ def keep_champion() -> None:
     """No retrain needed: the champion stays."""
 
 
+@task.external_python(python=VENV_PYTHON, expect_airflow=False, task_id="publish",
+                      trigger_rule="none_failed_min_one_success")
+def publish_release() -> None:
+    """Runs after either branch: the day's monitoring is new even when the champion is not."""
+    import logging
+
+    from sentiment_ops.config import get_settings
+    from sentiment_ops.publish import publish
+
+    logging.basicConfig(level=logging.INFO)
+    publish(get_settings())
+
+
 @dag(
     dag_id="steam_daily",
     # Not "@daily": Airflow 3 gives that an empty interval starting at the run time, so the
@@ -113,7 +127,7 @@ def steam_daily():
     p = prepare_day(day)
     m = monitor(day)
     i >> verify_range(day, day) >> p >> m
-    decide(m) >> [train(day), keep_champion()]
+    decide(m) >> [train(day), keep_champion()] >> publish_release()
 
 
 @task.external_python(python=VENV_PYTHON, expect_airflow=False, task_id="list_games")

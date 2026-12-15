@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from sentiment_ops.completeness import verify_days
 from sentiment_ops.config import get_settings
 from sentiment_ops.pipeline import days_between, ingest, prepare_days, train_on_window
+from sentiment_ops.publish import publish
 from sentiment_ops.registry import load_champion
 
 
@@ -23,7 +24,8 @@ def main() -> None:
 
     s = get_settings()
     if args.skip_if_champion and load_champion() is not None:
-        logging.info("champion exists, nothing to do")
+        logging.info("champion exists, only publishing it")
+        publish(s)
         return
 
     n = args.days or s.train_window_days + 1
@@ -36,6 +38,7 @@ def main() -> None:
     decision = train_on_window(s, last)
     logging.info("version %s promoted=%s (challenger %.3f vs champion %s)",
                  decision.version, decision.promoted, decision.challenger_f1, decision.champion_f1)
+    publish(s)
 
 
 if __name__ == "__main__":
