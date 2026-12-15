@@ -1,5 +1,5 @@
 # Manual deploy to Cloud Run (ADR 0007). Needs repository variables GCP_PROJECT, GCP_REGION,
-# GCP_WIF_PROVIDER, GCP_DEPLOY_SA, MLFLOW_URL; see docs/runbook.md for one-time setup.
+# GCP_WIF_PROVIDER, GCP_DEPLOY_SA; see docs/runbook.md for one-time setup.
 name: Deploy
 
 on:
@@ -38,12 +38,11 @@ jobs:
           docker push "$REGISTRY/api:$GITHUB_SHA"
       - name: Deploy API
         if: inputs.target != 'web'
-        # min=max=1 so Prometheus always scrapes the same instance (ADR 0006).
+        # Environment and service account stay as infra/gcp/up.sh set them.
         run: |
           gcloud run deploy sentiment-api --image "$REGISTRY/api:$GITHUB_SHA" \
             --region "$REGION" --allow-unauthenticated --port 8000 \
-            --min-instances 1 --max-instances 1 --memory 2Gi \
-            --update-env-vars "MLFLOW_TRACKING_URI=${{ vars.MLFLOW_URL }},MLFLOW_DISABLE_AGENT_HINT=1"
+            --min-instances 0 --max-instances 1 --cpu-throttling --cpu-boost --memory 2Gi
 
       - name: Build and push web
         if: inputs.target != 'api'

@@ -4,9 +4,17 @@
 x-gcs-env: &gcs-env
   DATA_ROOT: gs://${BUCKET}/data
   MLFLOW_TRACKING_URI: http://mlflow:5000
+# The VM runs unattended for days: bring a crashed or OOM-killed container back.
+x-restart: &restart
+  restart: unless-stopped
 
 services:
+  postgres: *restart
+  airflow-db: *restart
+  grafana: *restart
+
   mlflow:
+    <<: *restart
     environment:
       MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
       MLFLOW_ARTIFACTS_DESTINATION: gs://${BUCKET}/mlartifacts
@@ -19,15 +27,19 @@ services:
       --workers 1
 
   airflow-scheduler:
+    <<: *restart
     environment: *gcs-env
   airflow-dag-processor:
+    <<: *restart
     environment: *gcs-env
   airflow-apiserver:
+    <<: *restart
     environment: *gcs-env
   airflow-init:
     environment: *gcs-env
 
   prometheus:
+    <<: *restart
     volumes:
       - ./infra/prometheus/prometheus.gcp.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
