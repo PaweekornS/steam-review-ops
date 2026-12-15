@@ -1,6 +1,7 @@
 # 0008 — Next.js frontend instead of Streamlit
 
-**Status:** Accepted (2026-12-13). Supersedes the Streamlit part of FR-16.
+**Status:** Accepted (2026-12-13). Supersedes the Streamlit part of FR-16. The scope has since
+grown to an overview dashboard and a model versions page; FR-16 has the current list.
 
 ## Context
 

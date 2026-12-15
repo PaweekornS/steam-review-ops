@@ -1,6 +1,6 @@
 # 0004 — Retrain on drift or F1 drop, with champion/challenger promotion
 
-**Status:** Accepted (2026-12-13)
+**Status:** Accepted (2026-12-13); the last consequence was revised on 2026-12-14
 
 ## Context
 
@@ -19,4 +19,5 @@ No champion yet → train and promote.
 
 - The DAG has a visible branch; history of decisions is in MLflow and reports.
 - Thresholds need tuning so replay produces some, but not daily, retrains.
-- Serving picks up a new champion on next restart/deploy (no hot reload).
+- Serving checks the `champion` alias every 15 seconds and reloads when it moves. (At first a
+  new champion needed a restart.)

@@ -4,13 +4,10 @@ An end-to-end MLOps system for multilingual sentiment classification of Steam ga
 rebuilt from a CPE393 (MLOps) course project. It fetches real reviews every day, watches the
 production model for drift, retrains when it degrades, and serves predictions with telemetry.
 
-```text
-Steam Web API ─► Airflow ─► GCS/local parquet ─► Evidently drift + F1 ─► retrain? ─► MLflow registry
-                                                                                        │ @champion
-                         Next.js ─► FastAPI (/predict, /metrics) ◄──────────────────────┘
-                                         │
-                                Prometheus ─► Grafana
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflow-dark.svg">
+  <img src="docs/images/workflow-light.svg" width="960" alt="Workflow: each day Airflow ingests Steam reviews, verifies the counts, prepares the text and scores the champion model. If F1 is under 0.70 or drift over 0.4 it trains five models, and the best replaces the champion only if it scores higher. FastAPI serves the champion to the Next.js app and sends metrics to Grafana.">
+</picture>
 
 ## Quick start
 
@@ -21,7 +18,7 @@ docker compose up -d --build
 ```
 
 Open <http://localhost:3000>. A one-shot `bootstrap` job fetches the last 4 days of reviews and
-trains a first model (about 3 minutes); until then the page says the model is loading.
+trains a first model (about 5 minutes); until then the page says the model is loading.
 
 | Service | URL |
 | --- | --- |
@@ -36,21 +33,13 @@ see [docs/runbook.md](docs/runbook.md).
 
 ## How it works
 
-- **Data:** Labels come free: a Steam review's "recommended" flag. Eight games, all
-  languages. A backfill DAG fetches history once, one walk per game, writing each day as it
-  goes so it can resume.
-- **Daily DAG:** ingest → prepare → monitor → branch. Monitoring scores the production model
-  on the new day (labels are known) and runs Evidently drift on text length, language mix,
-  label and model score against the model's training window. Drift share over 0.4 or macro F1
-  under 0.70 triggers a retrain.
-- **Training:** TF-IDF character n-grams (works for Thai, Chinese, Russian…) with logistic
-  regression and XGBoost. The best candidate is registered in MLflow and becomes `@champion`
-  only if it beats the current one on the same holdout day.
-- **Serving:** FastAPI loads `@champion`, logs each prediction as JSON and exposes Prometheus
-  metrics. Grafana has a provisioned dashboard (traffic, latency, errors, label mix,
-  confidence). The Next.js app calls the API through a server route.
-- **Cloud:** scripts in `infra/gcp/` bring up a VM (Airflow, MLflow, Prometheus, Grafana) plus
-  Cloud Run (API, web) for a few days, then tear everything down.
+- **Labels are free:** each Steam review says whether its author recommends the game.
+- **Data is checked:** a day with missing reviews stops the run before it reaches the model.
+- **Retraining is earned:** only drift or a low F1 triggers it, and a new model must beat the
+  current one on the same day's reviews.
+- **Any language:** character and word n-grams cover Thai, Chinese or Russian without a GPU.
+
+Details are in [architecture](docs/architecture.md) and the [decision records](docs/adr/).
 
 ## Repository
 

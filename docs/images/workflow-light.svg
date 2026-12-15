@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" role="img" aria-labelledby="workflow-light-title workflow-light-desc">
+  <title id="workflow-light-title">How MobileSentimentOps retrains and serves its model</title>
+  <desc id="workflow-light-desc">Every day Airflow ingests Steam reviews, verifies and prepares them, and scores the champion model; low F1 or drift triggers training of five models, the best one becomes champion only if it beats the current one, and FastAPI serves the champion to the web app and reports metrics to Grafana.</desc>
+  <style>
+    svg { --page: #f7f5f1; --card: #fdfcfa; --zone: #f2eee7; --line: #d5cec2; --ink: #1f1b16; --ink2: #5e554a; --ink3: #7b7266; --pos: #2563c9; --neg: #d9622b }
+    text { font-family: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; text-anchor: middle }
+    .page { fill: var(--page) } .zone { fill: var(--zone) }
+    .box { fill: var(--card); stroke: var(--line) } .focal { fill: var(--ink); stroke: none }
+    .name { font-size: 15px; font-weight: 600; fill: var(--ink) }
+    .sub, .lab { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+    .sub { font-size: 11px; fill: var(--ink2) } .lab { font-size: 10px; fill: var(--ink2) }
+    .name.focal, .sub.focal { fill: var(--page) }
+    .cap { font-size: 12px; font-weight: 500; fill: var(--ink3); text-anchor: start }
+    .flow { fill: none; stroke: var(--ink3); stroke-width: 1.4 } .read { stroke-dasharray: 5 4 }
+    .head { fill: var(--ink3) } .pos { fill: var(--pos) } .neg { fill: var(--neg) }
+  </style>
+  <defs><marker id="workflow-light-arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="head" d="M0 0 9 4 0 8z"/></marker></defs>
+  <rect class="page" width="960" height="440" rx="12"/>
+  <rect class="zone" x="24" y="24" width="912" height="160" rx="12"/>
+  <text class="cap" x="40" y="48">Airflow, one run per day</text>
+  <rect class="zone" x="24" y="240" width="528" height="176" rx="12"/>
+  <text class="cap" x="40" y="264">Serving</text>
+
+  <g>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M184 112H224"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M360 112H424"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M560 112H600"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M716 112H776"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M658 160V304"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M844 144V328Q844 336 836 336H796"/>
+    <path class="flow read" marker-end="url(#workflow-light-arrow)" d="M632 304V224Q632 216 624 216H500Q492 216 492 208V144"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M616 336H528"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M392 325H384Q376 325 376 317V308Q376 300 368 300H200"/>
+    <path class="flow" marker-end="url(#workflow-light-arrow)" d="M392 347H384Q376 347 376 355V364Q376 372 368 372H200"/>
+  </g>
+  <rect class="zone" x="367" y="92" width="51" height="14"/><text class="lab" x="392" y="102">PREPARE</text>
+  <rect class="zone" x="733" y="92" width="27" height="14"/><text class="lab" x="746" y="102">YES</text>
+  <rect class="page" x="533" y="196" width="58" height="14"/><text class="lab" x="562" y="206">CHAMPION</text>
+  <rect class="page" x="664" y="230" width="76" height="14"/><text class="lab" x="668" y="240" style="text-anchor:start">NO, KEEP IT</text>
+  <rect class="page" x="850" y="230" width="64" height="14"/><text class="lab" x="854" y="240" style="text-anchor:start">IF BETTER</text>
+  <rect class="page" x="556" y="316" width="33" height="14"/><text class="lab" x="572" y="326">LOAD</text>
+  <rect class="zone" x="250" y="280" width="76" height="14"/><text class="lab" x="288" y="290">PREDICTIONS</text>
+  <rect class="zone" x="263" y="352" width="51" height="14"/><text class="lab" x="288" y="362">METRICS</text>
+
+  <rect class="box" x="48" y="80" width="136" height="64" rx="8"/>
+  <text class="name" x="116" y="109">Ingest reviews</text>
+  <text class="sub" x="116" y="128">Steam API, 8 games</text>
+  <rect class="box" x="224" y="80" width="136" height="64" rx="8"/>
+  <text class="name" x="292" y="109">Verify counts</text>
+  <text class="sub" x="292" y="128">vs Steam’s totals</text>
+  <rect class="box" x="424" y="80" width="136" height="64" rx="8"/>
+  <text class="name" x="492" y="109">Monitor</text>
+  <text class="sub" x="492" y="128">F1 and drift</text>
+  <path class="box" d="M658 64 716 112 658 160 600 112z"/>
+  <text class="name" x="658" y="117">Retrain?</text>
+  <text class="lab" x="658" y="50">F1 &lt; 0.70 or drift &gt; 0.4</text>
+  <rect class="box" x="776" y="80" width="136" height="64" rx="8"/>
+  <text class="name" x="844" y="109">Train 5 models</text>
+  <text class="sub" x="844" y="128">last 7 days</text>
+  <rect class="box focal" x="616" y="304" width="180" height="64" rx="8"/>
+  <text class="name focal" x="706" y="333">Champion model</text>
+  <text class="sub focal" x="706" y="352">MLflow registry</text>
+  <rect class="box" x="392" y="304" width="136" height="64" rx="8"/>
+  <text class="name" x="460" y="333">FastAPI</text>
+  <text class="sub" x="460" y="352">POST /predict</text>
+  <rect class="box" x="48" y="272" width="152" height="56" rx="8"/>
+  <text class="name" x="124" y="293">Next.js app</text>
+  <text class="sub" x="124" y="310">like or dislike</text>
+  <rect class="box" x="48" y="344" width="152" height="56" rx="8"/>
+  <text class="name" x="124" y="369">Grafana</text>
+  <text class="sub" x="124" y="388">via Prometheus</text>
+  <rect class="pos" x="60" y="318" width="90" height="3" rx="1.5"/><rect class="neg" x="152" y="318" width="36" height="3" rx="1.5"/>
+</svg>
