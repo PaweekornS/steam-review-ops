@@ -200,7 +200,7 @@ const STEPS = [
   { name: "Ingest", tool: "Airflow", href: "http://localhost:8080", text: "Pages through the Steam reviews API one game at a time, a second apart, and writes a parquet file per game and day." },
   { name: "Prepare", tool: "pandas, Pandera", text: "Checks the schema, strips BBCode and links, drops duplicates and labels each review by its thumbs up." },
   { name: "Monitor", tool: "Evidently", text: "Scores the champion on the new day and measures drift in length, language, label and model score." },
-  { name: "Train", tool: "MLflow", href: "http://localhost:5000", text: "On drift or low F1, fits TF-IDF with logistic regression and XGBoost on the last week and registers the winner." },
+  { name: "Train", tool: "MLflow", href: "http://localhost:5000", text: "On drift or low F1, fits five classifiers on TF-IDF features from the last week and registers the winner." },
   { name: "Serve", tool: "Grafana", href: "http://localhost:3001", text: "Answers predictions from the champion, picks up a new one within 15 seconds and exports Prometheus metrics." },
 ];
 

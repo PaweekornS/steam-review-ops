@@ -22,6 +22,11 @@ const VOL_H = 88;
 const AXIS_H = 24;
 const HEIGHT = TOP + F1_H + GAP + VOL_H + AXIS_H;
 
+function isPromotion(days: ChartDay[], i: number): boolean {
+  const [prev, day] = [days[i - 1]?.version, days[i]?.version];
+  return prev != null && day != null && prev !== day;
+}
+
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
@@ -105,13 +110,15 @@ export function DailyChart({ days, f1Threshold }: { days: ChartDay[]; f1Threshol
             if (d.f1 == null) return null;
             const prev = days.slice(0, i).reverse().find((p) => p.version != null);
             const newChampion = d.version != null && prev != null && prev.version !== d.version;
+            // Consecutive promotions sit too close for two labels side by side.
+            const below = newChampion && isPromotion(days, i - 1) && cx(i) - cx(i - 1) < 24;
             return (
               <g key={d.day}>
                 {d.retrain && (
                   <circle cx={cx(i)} cy={yF1(d.f1)} r={5} fill="var(--color-ink)" stroke="var(--color-card)" strokeWidth={2} />
                 )}
                 {newChampion && (
-                  <text x={cx(i)} y={yF1(d.f1) - 12} textAnchor="middle" className="fill-ink-2 font-mono text-[11px]">
+                  <text x={cx(i)} y={yF1(d.f1) + (below ? 20 : -12)} textAnchor="middle" className="fill-ink-2 font-mono text-[11px]">
                     v{d.version}
                   </text>
                 )}

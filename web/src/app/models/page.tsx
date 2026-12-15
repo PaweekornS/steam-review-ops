@@ -14,8 +14,8 @@ export default function ModelsPage() {
       <header className="max-w-3xl">
         <h1 className="text-3xl font-medium tracking-tight">Model versions</h1>
         <p className="mt-3 text-[15px] leading-6 text-ink-2">
-          Each retrain fits both candidates on the previous week of reviews and registers the
-          better one. It becomes champion only if it beats the current champion on the same
+          Each retrain fits five classifiers on the previous week of reviews and registers the
+          best one. It becomes champion only if it beats the current champion on the same
           held-out day, so a version can exist without ever serving.
         </p>
       </header>
