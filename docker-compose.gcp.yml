@@ -1,0 +1,33 @@
+# Overrides for the GCP VM (ADR 0005): data and MLflow artifacts live in GCS.
+# Used as: docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d <services>
+# BUCKET comes from the VM's .env, written by infra/gcp/up.sh.
+x-gcs-env: &gcs-env
+  DATA_ROOT: gs://${BUCKET}/data
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+
+services:
+  mlflow:
+    environment:
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      MLFLOW_ARTIFACTS_DESTINATION: gs://${BUCKET}/mlartifacts
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://mlflow:${POSTGRES_PASSWORD:-mlflow}@postgres:5432/mlflow
+      --artifacts-destination gs://${BUCKET}/mlartifacts
+      --serve-artifacts
+      --allowed-hosts "*"
+      --workers 1
+
+  airflow-scheduler:
+    environment: *gcs-env
+  airflow-dag-processor:
+    environment: *gcs-env
+  airflow-apiserver:
+    environment: *gcs-env
+  airflow-init:
+    environment: *gcs-env
+
+  prometheus:
+    volumes:
+      - ./infra/prometheus/prometheus.gcp.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus

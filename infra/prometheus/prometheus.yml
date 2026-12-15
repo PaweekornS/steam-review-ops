@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: sentiment-api
+    metrics_path: /metrics
+    static_configs:
+      # Local compose. On GCP this becomes the Cloud Run URL with scheme: https (ADR 0006).
+      - targets: ["api:8000"]
