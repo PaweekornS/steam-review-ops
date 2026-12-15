@@ -62,13 +62,14 @@ uv sync && uv run ruff check . && MLFLOW_DISABLE_AGENT_HINT=1 uv run pytest -q
 Prerequisites: `gcloud` logged in, billing enabled, Docker running.
 
 ```bash
-cp infra/gcp/config.env.example infra/gcp/config.env   # set PROJECT, GIT_URL, ...
+cp infra/gcp/config.env.example infra/gcp/config.env   # set PROJECT
 infra/gcp/up.sh       # bucket, registry, VM (Airflow/MLflow/Prometheus/Grafana), Cloud Run
 infra/gcp/tunnel.sh   # VM UIs on localhost; nothing on the VM is public
 ```
 
 Seed data: trigger `steam_backfill` through the tunnel (step 1 above), then the replay.
-To reuse local data instead, copy `data/lake` to `gs://$BUCKET/data`.
+To reuse local data instead, copy `data/lake/raw` and `data/lake/prepared` to the same names under
+`gs://$BUCKET/data`. Leave `reports` behind: they name model versions the new registry does not have.
 
 The manual GitHub workflow `Deploy` redeploys Cloud Run after code changes. One-time setup:
 Workload Identity Federation for the repo, and repository variables `GCP_PROJECT`,

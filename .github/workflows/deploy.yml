@@ -42,8 +42,8 @@ jobs:
         run: |
           gcloud run deploy sentiment-api --image "$REGISTRY/api:$GITHUB_SHA" \
             --region "$REGION" --allow-unauthenticated --port 8000 \
-            --min-instances 1 --max-instances 1 --memory 1Gi \
-            --set-env-vars "MLFLOW_TRACKING_URI=${{ vars.MLFLOW_URL }},MLFLOW_DISABLE_AGENT_HINT=1"
+            --min-instances 1 --max-instances 1 --memory 2Gi \
+            --update-env-vars "MLFLOW_TRACKING_URI=${{ vars.MLFLOW_URL }},MLFLOW_DISABLE_AGENT_HINT=1"
 
       - name: Build and push web
         if: inputs.target != 'api'

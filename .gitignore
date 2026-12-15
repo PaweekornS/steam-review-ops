@@ -21,6 +21,10 @@ htmlcov/
 *-key.json
 *.pem
 
+# Deployment: generated files and the owner's private handbook
+infra/gcp/.work/
+docs/deploy-handbook.md
+
 # Data, models and local runs
 data/
 mlruns/
