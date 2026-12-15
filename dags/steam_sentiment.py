@@ -1,11 +1,12 @@
 """Steam sentiment pipeline DAGs. Orchestration only; logic lives in sentiment_ops.
 
-steam_daily     one run per day (logical date = the day processed). Ingest → prepare →
-                monitor (champion F1 + Evidently drift) → branch → train/promote.
+steam_daily     one run per day (logical date = the day processed). Ingest → verify →
+                prepare → monitor (champion F1 + Evidently drift) → branch → train/promote.
                 max_active_runs=1 because each day depends on the champion left by the
                 previous one. Replay history with an Airflow backfill (see docs/runbook.md).
-steam_backfill  manual: fetch a date range with one API walk per game (mapped task) and
-                prepare it, so a replay of steam_daily reads from storage (ADR 0002).
+steam_backfill  manual: fetch a date range with one API walk per game (mapped task), verify
+                it against Steam's totals and prepare it, so a replay of steam_daily reads
+                from storage (ADR 0002, 0010).
 """
 
 from datetime import timedelta
@@ -29,6 +30,21 @@ def ingest_day(day: str) -> int:
     logging.basicConfig(level=logging.INFO)
     d = date.fromisoformat(day)
     return ingest(get_settings(), d, d, skip_existing=True).get(d, 0)
+
+
+@task.external_python(python=VENV_PYTHON, expect_airflow=False, task_id="verify")
+def verify_range(first: str, last: str) -> None:
+    """Fail unless every game has every day and the counts match Steam's own totals."""
+    import logging
+    from datetime import date
+
+    from sentiment_ops.completeness import verify_days
+    from sentiment_ops.config import get_settings
+    from sentiment_ops.pipeline import days_between
+
+    logging.basicConfig(level=logging.INFO)
+    verify_days(get_settings(), days_between(date.fromisoformat(first),
+                                             date.fromisoformat(last)))
 
 
 @task.external_python(python=VENV_PYTHON, expect_airflow=False, task_id="prepare")
@@ -94,7 +110,7 @@ def steam_daily():
     i = ingest_day(day)
     p = prepare_day(day)
     m = monitor(day)
-    i >> p >> m
+    i >> verify_range(day, day) >> p >> m
     decide(m) >> [train(day), keep_champion()]
 
 
@@ -152,7 +168,7 @@ def steam_backfill():
     fetched = ingest_game.partial(
         first=first, last=last, overwrite="{{ params.overwrite }}"
     ).expand(app_id=list_games())
-    fetched >> prepare_range(first, last)
+    fetched >> verify_range(first, last) >> prepare_range(first, last)
 
 
 steam_daily()

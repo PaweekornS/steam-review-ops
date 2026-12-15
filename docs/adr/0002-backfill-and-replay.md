@@ -23,7 +23,8 @@ the walk passes each day. Daily runs then find their days in storage and skip th
 - Months of drift/retrain history replay in hours.
 - A crashed or retried backfill task resumes: finished game-days are kept, and
   `skip_existing` skips games whose days are all present.
-- A day where the page cap ran out is written but logged as partial; the per-day cap must
-  cover the busiest game (see `steam_max_pages_per_day`), otherwise the partial day keeps
-  only its latest hours and the language mix shifts by time zone, which looks like drift.
+- A day where the page cap ran out is not stored, and `verify` then fails the run (ADR 0010).
+  A partial day would keep only its latest hours, and the language mix would shift by time
+  zone, which looks like drift. The per-day cap must cover the busiest game
+  (see `steam_max_pages_per_day`).
 - Live days after deployment use the same `steam_daily` code path.

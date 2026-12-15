@@ -6,8 +6,9 @@ Safe to rerun: existing raw partitions are reused and a challenger is promoted o
 
 import argparse
 import logging
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
+from sentiment_ops.completeness import verify_days
 from sentiment_ops.config import get_settings
 from sentiment_ops.pipeline import days_between, ingest, prepare_days, train_on_window
 from sentiment_ops.registry import load_champion
@@ -26,10 +27,11 @@ def main() -> None:
         return
 
     n = args.days or s.train_window_days + 1
-    last = date.today() - timedelta(days=1)  # today is incomplete
+    last = datetime.now(UTC).date() - timedelta(days=1)  # today is incomplete
     first = last - timedelta(days=n - 1)
     counts = ingest(s, first, last, skip_existing=True)
     logging.info("fetched: %s", {d.isoformat(): c for d, c in counts.items()})
+    verify_days(s, days_between(first, last))
     prepare_days(s, days_between(first, last))
     decision = train_on_window(s, last)
     logging.info("version %s promoted=%s (challenger %.3f vs champion %s)",

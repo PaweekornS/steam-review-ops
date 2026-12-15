@@ -6,7 +6,7 @@ Every step takes explicit days and overwrites its own partitions, so reruns are 
 import json
 import logging
 import tempfile
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import fsspec
@@ -47,8 +47,12 @@ def ingest(s: Settings, first: date, last: date, client: SteamClient | None = No
 
     Each day is written as soon as the walk passes it, so an interrupted backfill keeps
     its progress; with `skip_existing`, a game whose days are all present is not fetched.
+    Incomplete days are never written: a stored file would be skipped forever after. So a day
+    that is not over yet (UTC) is refused, and a day the walk stopped inside is dropped.
     Returns review counts per day for what was written in this call.
     """
+    if last >= datetime.now(UTC).date():
+        raise ValueError(f"{last} is not over yet (UTC); the last day to fetch is yesterday")
     days = days_between(first, last)
     client = client or SteamClient(delay_s=s.steam_request_delay_s)
     pages = max_pages or s.steam_max_pages_per_day * len(days)
@@ -60,13 +64,14 @@ def ingest(s: Settings, first: date, last: date, client: SteamClient | None = No
             continue
         written = 0
         for d, df in client.iter_days(app_id, first, last, pages):
+            if df.attrs.get("partial"):
+                log.warning("app %s: walk stopped inside %s (page cap reached or no older "
+                            "reviews); day not stored", app_id, d)
+                continue
             df = RawReviews.validate(df.drop_duplicates("review_id"))
             write_partition(df, s.data_root, RAW, d, name)
             counts[d] = counts.get(d, 0) + len(df)
             written += 1
-            if df.attrs.get("partial"):
-                log.warning("app %s: %s is partial (page cap reached or no older reviews)",
-                            app_id, d)
         log.info("app %s: wrote %d of %d days", app_id, written, len(days))
         if written == 0:
             log.warning("app %s: no reviews for %s..%s; check the API still returns fresh "

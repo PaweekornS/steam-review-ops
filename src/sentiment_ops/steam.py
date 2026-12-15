@@ -3,6 +3,7 @@
 import random
 import time
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
@@ -10,13 +11,25 @@ import requests
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 URL = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/"
+HISTOGRAM_URL = "https://store.steampowered.com/appreviewhistogram/{app_id}"
 FILTER_RECENT = 1
+# 1 = every review. The default returns only buyers on Steam, which silently loses most
+# reviews of games sold or given away elsewhere (ADR 0010).
+PURCHASE_TYPE_ALL = 1
 PAGE_SIZE = 100
 
 COLUMNS = [
     "review_id", "app_id", "language", "review", "voted_up",
     "timestamp_created", "playtime_at_review", "steam_purchase", "received_for_free",
 ]
+
+
+@dataclass(frozen=True)
+class Histogram:
+    """Review totals from Steam's store page graph. Monthly keys are the 1st of the month."""
+
+    daily: dict[date, int]
+    monthly: dict[date, int]
 
 
 class SteamClient:
@@ -40,21 +53,33 @@ class SteamClient:
         stop=stop_after_attempt(10),
         reraise=True,
     )
-    def _page(self, app_id: int, cursor: str) -> dict:
+    def _get(self, url: str, params: dict) -> dict:
         self._throttle()
-        resp = self.session.get(
-            URL,
-            params={
-                "appid": app_id,
-                "filter": FILTER_RECENT,
-                "languages[0]": "all",
-                "num_per_page": PAGE_SIZE,
-                "cursor": cursor,
-            },
-            timeout=30,
-        )
+        resp = self.session.get(url, params=params, timeout=30)
         resp.raise_for_status()
-        return resp.json()["response"]
+        return resp.json()
+
+    def _page(self, app_id: int, cursor: str) -> dict:
+        return self._get(URL, {
+            "appid": app_id,
+            "filter": FILTER_RECENT,
+            "purchase_type": PURCHASE_TYPE_ALL,
+            "languages[0]": "all",
+            "num_per_page": PAGE_SIZE,
+            "cursor": cursor,
+        })["response"]
+
+    def histogram(self, app_id: int) -> Histogram:
+        """Steam's own totals: per day for about 30 days, per month for older games."""
+        res = self._get(HISTOGRAM_URL.format(app_id=app_id),
+                        {"l": "english", "review_score_preference": 0})["results"]
+
+        def totals(rows: list[dict]) -> dict[date, int]:
+            return {datetime.fromtimestamp(r["date"], UTC).date():
+                    r["recommendations_up"] + r["recommendations_down"] for r in rows}
+
+        monthly = totals(res["rollups"]) if res.get("rollup_type") == "month" else {}
+        return Histogram(daily=totals(res.get("recent", [])), monthly=monthly)
 
     def iter_newest_first(self, app_id: int, max_pages: int) -> Iterator[dict]:
         cursor = "*"

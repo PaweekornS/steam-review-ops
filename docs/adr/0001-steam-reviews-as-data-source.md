@@ -1,6 +1,6 @@
 # 0001 — Steam reviews API as the data source
 
-**Status:** Accepted (2026-12-13)
+**Status:** Accepted (2026-12-13); the request also needs `purchase_type=1`, see ADR 0010
 
 ## Context
 
