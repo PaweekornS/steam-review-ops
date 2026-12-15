@@ -1,6 +1,7 @@
 import mlflow
 import pandas as pd
 import pytest
+from sklearn.pipeline import Pipeline
 
 from sentiment_ops.features import clean_text, prepare
 from sentiment_ops.registry import (
@@ -10,7 +11,7 @@ from sentiment_ops.registry import (
     load_champion,
     register_and_maybe_promote,
 )
-from sentiment_ops.train import train_and_log
+from sentiment_ops.train import candidates, fit_features, log_pipeline, train_and_log
 
 POS = ["great game love it", "amazing fun worth it", "best game ever", "เกมสนุกมาก คุ้มค่า"]
 NEG = ["terrible waste of money", "boring and broken", "worst game refund", "เกมแย่มาก ไม่คุ้ม"]
@@ -55,6 +56,28 @@ def test_first_model_becomes_champion_and_worse_one_does_not(tracking):
     assert not again.promoted
     alias = mlflow.MlflowClient().get_model_version_by_alias(MODEL_NAME, CHAMPION)
     assert str(alias.version) == first.version
+
+
+@pytest.mark.parametrize("name", list(candidates()))
+def test_every_candidate_survives_the_registry_round_trip(tracking, name):
+    df = _frame(20)
+    features, x = fit_features(df["text"].tolist())
+    pipe = Pipeline([("features", features), ("clf", candidates()[name].fit(x, df["label"]))])
+    with mlflow.start_run():
+        uri = log_pipeline(pipe)
+    texts = ["love it", "boring refund"]
+    loaded = mlflow.sklearn.load_model(uri).predict_proba(texts)
+    assert loaded.tolist() == pytest.approx(pipe.predict_proba(texts))
+
+
+def test_every_candidate_is_logged_but_only_the_winner_is_saved(tracking):
+    best = train_and_log(_frame(20), _frame(3), tags={})
+    runs = mlflow.search_runs(search_all_experiments=True)
+    assert set(runs["params.model"]) == set(candidates())
+    assert runs["metrics.macro_f1"].max() == best.metrics["macro_f1"]
+    saved = [r for r in runs["run_id"]
+             if mlflow.MlflowClient().get_run(r).outputs.model_outputs]
+    assert saved == [best.run_id]
 
 
 def test_list_versions_reports_data_and_metrics(tracking):

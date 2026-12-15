@@ -5,7 +5,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 MLFLOW_DISABLE_AGENT_HINT=1
 WORKDIR /app
 
-# libgomp: OpenMP runtime needed by xgboost.
+# libgomp: OpenMP runtime needed by scikit-learn.
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 

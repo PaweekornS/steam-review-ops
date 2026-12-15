@@ -12,7 +12,6 @@ dependencies = [
     "pandera>=0.20",
     "pydantic-settings>=2.4",
     "scikit-learn>=1.5",
-    "xgboost>=2.1",
     "mlflow-skinny>=2.16",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",

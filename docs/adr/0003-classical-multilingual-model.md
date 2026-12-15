@@ -1,6 +1,6 @@
 # 0003 — Classical TF-IDF char n-gram models
 
-**Status:** Accepted (2026-12-13)
+**Status:** Accepted (2026-12-13); candidates and features revised by ADR 0011
 
 ## Context
 

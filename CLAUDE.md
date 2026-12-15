@@ -26,7 +26,7 @@ Read before working:
 
 ## Gotchas
 - Steam: old `appreviews` endpoint is dead; see ADR 0001 for the new params.
-- MLflow 3 saves sklearn models with skops: XGBoost types must be passed as trusted (`train.XGB_TYPES`), and `skops` must be installed where models load.
+- MLflow 3 saves sklearn models with skops: types it does not trust must be listed in `train.TRUSTED_TYPES`, and `skops` must be installed where models load. Numpy scalars inside a dict become one file each, so `fit_features` converts the TF-IDF vocabulary to plain ints.
 - `mlflow-skinny` is the runtime client; full `mlflow` is dev-only (tests use sqlite).
 - Evidently 0.7 needs pandas < 3.
 - Next.js 16 with `cacheComponents`: data is dynamic by default; read bundled docs in `web/node_modules/next/dist/docs` before using new APIs.
