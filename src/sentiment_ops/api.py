@@ -33,6 +33,7 @@ PREDICTIONS = Counter("predictions_total", "Predictions by label", ["label", "mo
 CONFIDENCE = Histogram("prediction_confidence", "Confidence of the predicted label",
                        buckets=(0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99, 1.0))
 MODEL_READY = Gauge("model_ready", "1 when a champion model is loaded")
+CHAMPION_VERSION = Gauge("champion_version", "Registry version of the loaded champion")
 
 WATCH_S = 15
 CACHE_SIZE = 3
@@ -84,6 +85,7 @@ class ModelHolder:
             log.info("no champion yet: %s", e)
             return False
         MODEL_READY.set(1)
+        CHAMPION_VERSION.set(int(self.current.version))
         log.info("loaded champion version %s", self.current.version)
         return True
 

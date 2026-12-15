@@ -22,7 +22,7 @@
     {
       "type": "stat", "title": "Error rate (5xx)", "gridPos": { "x": 9, "y": 0, "w": 5, "h": 4 },
       "datasource": { "uid": "prometheus" },
-      "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)" }],
+      "targets": [{ "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)" }],
       "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1 } }
     },
     {
@@ -34,8 +34,9 @@
     {
       "type": "stat", "title": "Champion version", "gridPos": { "x": 19, "y": 0, "w": 5, "h": 4 },
       "datasource": { "uid": "prometheus" },
-      "targets": [{ "expr": "max by (model_version) (predictions_total)", "legendFormat": "v{{model_version}}" }],
-      "options": { "textMode": "name" }
+      "targets": [{ "expr": "max(champion_version)" }],
+      "options": { "graphMode": "none" },
+      "fieldConfig": { "defaults": { "unit": "prefix:v", "decimals": 0, "color": { "mode": "fixed", "fixedColor": "green" } } }
     },
     {
       "type": "timeseries", "title": "Requests by path and status", "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
@@ -57,12 +58,16 @@
       "type": "timeseries", "title": "Predicted label mix", "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
       "datasource": { "uid": "prometheus" },
       "targets": [{ "expr": "sum by (label) (rate(predictions_total[5m]))", "legendFormat": "{{label}}" }],
-      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "stacking": { "mode": "percent" }, "fillOpacity": 60 } } }
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "stacking": { "mode": "percent" }, "fillOpacity": 60 } }, "overrides": [
+        { "matcher": { "id": "byName", "options": "positive" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#5b9bf0" } }] },
+        { "matcher": { "id": "byName", "options": "negative" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#e5763a" } }] }
+      ] }
     },
     {
       "type": "heatmap", "title": "Prediction confidence", "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
       "datasource": { "uid": "prometheus" },
-      "targets": [{ "expr": "sum by (le) (increase(prediction_confidence_bucket[5m]))", "format": "heatmap", "legendFormat": "{{le}}" }]
+      "targets": [{ "expr": "sum by (le) (increase(prediction_confidence_bucket[5m]))", "format": "heatmap", "legendFormat": "{{le}}" }],
+      "options": { "calculate": false, "yAxis": { "unit": "percentunit" }, "color": { "mode": "scheme", "scheme": "Blues" } }
     }
   ]
 }

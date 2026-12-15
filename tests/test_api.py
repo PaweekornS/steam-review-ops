@@ -35,6 +35,7 @@ def test_predict_and_model_info():
         assert c.get("/model-info").json()["tags"]["holdout_day"] == "2026-12-12"
         metrics = c.get("/metrics").text
         assert 'predictions_total{label="positive",model_version="3"}' in metrics
+        assert "champion_version 3.0" in metrics
         assert 'http_requests_total{method="POST",path="/predict",status="200"}' in metrics
 
 
