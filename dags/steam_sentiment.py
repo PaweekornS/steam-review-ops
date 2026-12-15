@@ -12,7 +12,7 @@ steam_backfill  manual: fetch a date range with one API walk per game (mapped ta
 from datetime import timedelta
 
 import pendulum
-from airflow.sdk import Param, dag, task
+from airflow.sdk import CronDataIntervalTimetable, Param, dag, task
 
 VENV_PYTHON = "/opt/sentiment/bin/python"
 DEFAULT_ARGS = {"retries": 2, "retry_delay": timedelta(minutes=2)}
@@ -97,7 +97,9 @@ def keep_champion() -> None:
 
 @dag(
     dag_id="steam_daily",
-    schedule="@daily",
+    # Not "@daily": Airflow 3 gives that an empty interval starting at the run time, so the
+    # midnight run would process the day that has just begun.
+    schedule=CronDataIntervalTimetable("@daily", timezone="UTC"),
     start_date=pendulum.datetime(2026, 9, 1, tz="UTC"),
     catchup=False,
     max_active_runs=1,
@@ -105,7 +107,7 @@ def keep_champion() -> None:
     tags=["sentiment"],
 )
 def steam_daily():
-    # @daily runs at the end of its interval; the interval's start is the day to process.
+    # A run fires at the end of its interval; the interval's start is the day to process.
     day = "{{ data_interval_start | ds }}"
     i = ingest_day(day)
     p = prepare_day(day)
