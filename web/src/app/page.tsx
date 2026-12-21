@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { DailyChart, type ChartDay } from "@/components/daily-chart";
+import { LocalLink } from "@/components/local-link";
 import { VersionTag } from "@/components/version-tag";
 import { getOverview, getVersions } from "@/lib/api";
 import { fmtDay, fmtInt, fmtPct, fmtScore } from "@/lib/format";
@@ -215,9 +216,7 @@ function Pipeline() {
             <p className="mt-2 font-medium">{s.name}</p>
             <p className="mt-2 flex-1 text-sm leading-5 text-ink-2">{s.text}</p>
             {s.href ? (
-              <a href={s.href} className="mt-4 text-xs text-ink-2 underline underline-offset-2 transition-colors hover:text-ink">
-                Open {s.tool}
-              </a>
+              <LocalLink href={s.href} name={s.tool} />
             ) : (
               <p className="mt-4 text-xs text-ink-3">{s.tool}</p>
             )}

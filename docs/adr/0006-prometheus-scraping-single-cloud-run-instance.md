@@ -1,6 +1,7 @@
 # 0006 — Prometheus scrapes a single fixed Cloud Run instance
 
-**Status:** Accepted (2026-12-13)
+**Status:** Accepted (2026-12-13). [0012](0012-serve-from-a-published-release.md) changes
+`min-instances` to 0; `max-instances=1` stands.
 
 ## Context
 

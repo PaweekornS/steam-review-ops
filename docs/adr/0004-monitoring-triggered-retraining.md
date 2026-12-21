@@ -19,5 +19,5 @@ No champion yet → train and promote.
 
 - The DAG has a visible branch; history of decisions is in MLflow and reports.
 - Thresholds need tuning so replay produces some, but not daily, retrains.
-- Serving checks the `champion` alias every 15 seconds and reloads when it moves. (At first a
+- (Changed by ADR 0012: serving now follows the published release.) Serving checks the `champion` alias every 15 seconds and reloads when it moves. (At first a
   new champion needed a restart.)

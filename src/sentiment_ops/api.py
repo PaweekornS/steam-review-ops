@@ -1,5 +1,5 @@
-"""Prediction service (FR-13..15). Serves the MLflow champion or any registered version;
-exposes Prometheus metrics and read-only summaries for the web dashboard."""
+"""Prediction service (FR-13..15). Serves the champion or any other version of the published
+release (ADR 0012); exposes Prometheus metrics and read-only summaries for the web dashboard."""
 
 import json
 import logging
@@ -8,18 +8,15 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
 
-import mlflow
 from fastapi import FastAPI, HTTPException, Request, Response
-from mlflow import MlflowClient
-from mlflow.exceptions import MlflowException
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
 
 from sentiment_ops.config import get_settings
 from sentiment_ops.features import clean_text
-from sentiment_ops.registry import CHAMPION, MODEL_NAME, champion_version, list_versions
+from sentiment_ops.registry import CHAMPION, MODEL_NAME
+from sentiment_ops.serving import champion_of, load_model, read_release
 from sentiment_ops.train import LABELS
 
 log = logging.getLogger("sentiment_ops.api")
@@ -33,113 +30,101 @@ PREDICTIONS = Counter("predictions_total", "Predictions by label", ["label", "mo
 CONFIDENCE = Histogram("prediction_confidence", "Confidence of the predicted label",
                        buckets=(0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99, 1.0))
 MODEL_READY = Gauge("model_ready", "1 when a champion model is loaded")
+CHAMPION_VERSION = Gauge("champion_version", "Registry version of the loaded champion")
 
-WATCH_S = 15
+REFRESH_S = 15
 CACHE_SIZE = 3
 
 
-@dataclass
-class LoadedModel:
-    model: object
-    version: str
-    tags: dict[str, str] = field(default_factory=dict)
+class ModelStore:
+    """The published release: the champion in memory, other versions loaded on request.
 
-
-def load_champion_version() -> LoadedModel:
-    mv = MlflowClient().get_model_version_by_alias(MODEL_NAME, CHAMPION)
-    return _load(mv)
-
-
-def load_version(version: str) -> LoadedModel:
-    return _load(MlflowClient().get_model_version(MODEL_NAME, version))
-
-
-def _load(mv) -> LoadedModel:
-    model = mlflow.sklearn.load_model(f"models:/{MODEL_NAME}/{mv.version}")
-    return LoadedModel(model, str(mv.version), dict(mv.tags))
-
-
-class ModelHolder:
-    """Serves the champion and, on request, other registered versions.
-
-    A background thread loads the champion once one exists and reloads it when the
-    `champion` alias moves, so a retrain needs no API restart. Other versions load on
-    first use and stay in a small LRU cache.
+    The release is re-read during requests, at most every REFRESH_S, instead of by a background
+    thread: on Cloud Run an instance has no CPU between requests (ADR 0012). Prometheus scrapes
+    count as requests, so a promotion is normally picked up before a visitor asks for it.
     """
 
-    def __init__(self, loader=None, version_loader=None, probe=None, cache_size=CACHE_SIZE):
-        self._loader = loader or load_champion_version
-        self._version_loader = version_loader or load_version
-        self._probe = probe or champion_version
-        self._cache: OrderedDict[str, LoadedModel] = OrderedDict()
+    def __init__(
+        self,
+        read: Callable[[], dict | None] | None = None,
+        load: Callable[[str], object] | None = None,
+        refresh_s: float = REFRESH_S,
+        cache_size: int = CACHE_SIZE,
+    ):
+        root = get_settings().data_root
+        self._read = read or (lambda: read_release(root))
+        self._load = load or (lambda run_id: load_model(root, run_id))
+        self._refresh_s = refresh_s
+        self._checked_at = float("-inf")
+        self._refreshing = threading.Lock()
+        self._cache: OrderedDict[str, object] = OrderedDict()
         self._cache_size = cache_size
-        self._lock = threading.Lock()
-        self._stop = threading.Event()
-        self.current: LoadedModel | None = None
+        self._cache_lock = threading.Lock()
+        # (release, champion model), replaced together so they always match.
+        self._current: tuple[dict, object] | None = None
 
-    def try_load(self) -> bool:
+    def release(self) -> dict | None:
+        """The current release; None until one is published and its champion is loaded."""
+        current = self._refreshed()
+        return current[0] if current else None
+
+    def _refreshed(self) -> tuple[dict, object] | None:
+        # One request refreshes; the others keep using what is loaded.
+        if self._refreshing.acquire(blocking=False):
+            try:
+                if time.monotonic() - self._checked_at >= self._refresh_s:
+                    self._refresh()
+                    self._checked_at = time.monotonic()
+            finally:
+                self._refreshing.release()
+        return self._current
+
+    def _refresh(self) -> None:
         try:
-            self.current = self._loader()
-        except MlflowException as e:
-            log.info("no champion yet: %s", e)
-            return False
+            new = self._read()
+            if new is None:
+                log.info("no release published yet")
+                return
+            champion = champion_of(new)
+            if self._current and champion["run_id"] == champion_of(self._current[0])["run_id"]:
+                model = self._current[1]
+            else:
+                model = self._load(champion["run_id"])
+                log.info("loaded champion version %s", champion["version"])
+        except Exception:
+            # A storage error must not take down an API that already has a model.
+            log.exception("could not refresh the release")
+            return
+        self._current = new, model
         MODEL_READY.set(1)
-        log.info("loaded champion version %s", self.current.version)
-        return True
+        CHAMPION_VERSION.set(int(champion["version"]))
 
-    def refresh(self) -> None:
-        """Load the champion if missing, or reload it when the alias has moved."""
-        if self.current is None:
-            self.try_load()
-            return
-        try:
-            latest = self._probe()
-        except MlflowException:
-            return
-        if latest is not None and latest != self.current.version:
-            self.try_load()
+    def get(self, version: str | None) -> tuple[object, dict] | None:
+        """(model, version record) for a version, or for the champion when it is None.
 
-    def watch_in_background(self) -> None:
-        def run():
-            while not self._stop.wait(WATCH_S):
-                self.refresh()
-        threading.Thread(target=run, daemon=True).start()
-
-    def get(self, version: str | None) -> LoadedModel | None:
-        """The champion when version is None, else that version (MlflowException if unknown)."""
-        champion = self.current
-        if version is None or (champion is not None and version == champion.version):
-            return champion
-        with self._lock:
-            if version in self._cache:
-                self._cache.move_to_end(version)
-                return self._cache[version]
-        loaded = self._version_loader(version)
-        with self._lock:
-            self._cache[version] = loaded
+        None while nothing is loaded; KeyError when the version is not in the release.
+        """
+        current = self._refreshed()
+        if current is None:
+            return None
+        release, champion_model = current
+        champion = champion_of(release)
+        if version is None or version == champion["version"]:
+            return champion_model, champion
+        record = next((v for v in release["versions"] if v["version"] == version), None)
+        if record is None:
+            raise KeyError(version)
+        run_id = record["run_id"]
+        with self._cache_lock:
+            if run_id in self._cache:
+                self._cache.move_to_end(run_id)
+                return self._cache[run_id], record
+        model = self._load(run_id)
+        with self._cache_lock:
+            self._cache[run_id] = model
             while len(self._cache) > self._cache_size:
                 self._cache.popitem(last=False)
-        return loaded
-
-    def stop(self) -> None:
-        self._stop.set()
-
-
-def ttl_cache(fn: Callable[[], object], seconds: float) -> Callable[[], object]:
-    """Memoize a zero-argument function for `seconds`; the dashboard calls it on every view."""
-    state: dict = {"at": float("-inf"), "value": None}
-
-    def cached():
-        now = time.monotonic()
-        if now - state["at"] > seconds:
-            state["value"], state["at"] = fn(), now
-        return state["value"]
-    return cached
-
-
-def _overview() -> dict:
-    from sentiment_ops.overview import build_overview  # imports the pipeline lazily
-    return build_overview(get_settings())
+        return model, record
 
 
 class PredictRequest(BaseModel):
@@ -155,22 +140,14 @@ class PredictResponse(BaseModel):
     champion: bool
 
 
-def create_app(
-    holder: ModelHolder | None = None,
-    versions: Callable[[], list[dict]] = list_versions,
-    overview: Callable[[], dict] = _overview,
-) -> FastAPI:
-    holder = holder or ModelHolder()
-    versions = ttl_cache(versions, 15)
-    overview = ttl_cache(overview, 60)
+def create_app(store: ModelStore | None = None) -> FastAPI:
+    store = store or ModelStore()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         MODEL_READY.set(0)
-        holder.try_load()
-        holder.watch_in_background()
+        store.release()  # load before the first request arrives
         yield
-        holder.stop()
 
     app = FastAPI(title="Steam review sentiment", lifespan=lifespan)
 
@@ -191,51 +168,60 @@ def create_app(
 
     @app.get("/health")
     def health():
-        if holder.current is None:
+        release = store.release()
+        if release is None:
             return Response(json.dumps({"status": "loading"}), 503, media_type="application/json")
-        return {"status": "ok", "model_version": holder.current.version}
+        return {"status": "ok", "model_version": champion_of(release)["version"]}
 
     @app.get("/model-info")
     def model_info():
-        m = holder.current
-        if m is None:
-            raise HTTPException(503, "model is loading; retry shortly")
-        return {"name": MODEL_NAME, "alias": CHAMPION, "version": m.version, "tags": m.tags}
+        release = store.release()
+        if release is None:
+            raise HTTPException(503, "no model is published yet; retry shortly")
+        return {"name": MODEL_NAME, "alias": CHAMPION, **champion_of(release)}
 
     @app.get("/models")
     def models():
-        return {"name": MODEL_NAME, "versions": versions()}
+        release = store.release()
+        return {"name": MODEL_NAME, "versions": release["versions"] if release else []}
 
     @app.get("/overview")
     def pipeline_overview():
-        return overview()
+        release = store.release()
+        if release:
+            return release["overview"]
+        s = get_settings()
+        return {"days": [], "games": [],
+                "thresholds": {"f1": s.f1_threshold, "drift": s.drift_threshold}}
 
     @app.post("/predict", response_model=PredictResponse)
     def predict(req: PredictRequest):
         try:
-            m = holder.get(req.model_version)
-        except MlflowException:
+            found = store.get(req.model_version)
+        except KeyError:
             raise HTTPException(404, f"model version {req.model_version} not found") from None
-        if m is None:
-            raise HTTPException(503, "model is loading; retry shortly")
+        if found is None:
+            raise HTTPException(503, "no model is published yet; retry shortly")
+        model, record = found
+        version = record["version"]
         start = time.perf_counter()
-        p_pos = float(m.model.predict_proba([clean_text(req.text)])[0][1])
+        p_pos = float(model.predict_proba([clean_text(req.text)])[0][1])
         label = LABELS[int(p_pos >= 0.5)]
         confidence = max(p_pos, 1 - p_pos)
-        PREDICTIONS.labels(label, m.version).inc()
+        PREDICTIONS.labels(label, version).inc()
         CONFIDENCE.observe(confidence)
         log.info(json.dumps({
-            "event": "prediction", "model_version": m.version, "label": label,
+            "event": "prediction", "model_version": version, "label": label,
             "positive_probability": round(p_pos, 4), "text_chars": len(req.text),
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),
         }))
-        is_champion = holder.current is not None and m.version == holder.current.version
         return PredictResponse(label=label, confidence=round(confidence, 4),
-                               positive_probability=round(p_pos, 4), model_version=m.version,
-                               champion=is_champion)
+                               positive_probability=round(p_pos, 4), model_version=version,
+                               champion=record["champion"])
 
     @app.get("/metrics")
     def metrics():
+        store.release()  # scrapes keep the champion fresh between visitors
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app
